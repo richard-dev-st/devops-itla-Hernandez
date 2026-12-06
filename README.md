@@ -1,84 +1,109 @@
-# devops-itla-Hernandez
+# devops-itla-Hernandez — Pipeline DevOps de la lista de tareas
 
-### Nombre
+Proyecto final de **Electiva 1: Introducción a DevOps** (ITLA 2026-C-3) — *Diseño e Implementación de Pipeline DevOps*.
+Sección: Miércoles 4:00 PM – 6:00 PM – Grupo 2.
 
-1. Richard José Hernández Valdez.
+## Equipo
 
-### Matricula
+| # | Integrante | Matrícula | Responsabilidad |
+|---|---|---|---|
+| 1 | Angel Gabriel Morillo Rosario | 2023-0554 | Backend con SQLite, ESLint y umbral de cobertura en Jest |
+| 2 | Richard José Hernández Valdez | 2025-1191 | Pipeline CI/CD (`ci.yml`), Dockerfile y publicación en ghcr.io |
+| 3 | Brayan Manuel Beltre Pérez | 2021-1634 | Monitoreo (`/health`, `/metrics`, logs JSON), alertas y documentación |
 
-2. 2025-1191.
+## Arquitectura
 
-### Sección
-
-3. Miércoles 4:00 PM - 6:00 PM - Grupo 2.
-
-
-# Plantilla DevOps — Electiva 1 (ITLA 2026-C-3)
-
-Aplicación web mínima (lista de tareas) con todo lo necesario para practicar un pipeline **CI/CD** sin cuentas pagas ni Azure:
+```
+ Desarrollador ── git push ──► GitHub (main)
+                                  │
+                                  ▼
+                 GitHub Actions: CI/CD (ci.yml)
+       ┌──────────── Build y pruebas ────────────┐
+       │ npm ci → ESLint → Jest + cobertura 80 %   │
+       │ → docker build                            │
+       └───────────────┬──────────────────────────┘
+                       │ (solo si todo pasa, en push a main)
+         ┌─────────────┴──────────────┐
+         ▼                            ▼
+ Publicar imagen en ghcr.io    Desplegar frontend en GitHub Pages
+                       │
+                       ▼
+       GitHub Actions: Monitoreo y alertas (monitoreo.yml)
+  ├─ Pipeline en rojo  → abre issue "alerta-pipeline"
+  └─ Pipeline en verde → levanta el contenedor, revisa /health y /metrics,
+     guarda los logs JSON como artefacto; si algo falla → issue "alerta-monitoreo"
+```
 
 | Pieza | Archivo | Para qué sirve |
 |---|---|---|
-| App Node.js/Express | `src/app.js`, `src/server.js` | API de tareas + `/health` y `/metrics` |
-| Frontend estático | `public/index.html` | Se publica en GitHub Pages |
-| Pruebas automatizadas | `tests/app.test.js` | Jest + Supertest con cobertura |
-| Contenedor | `Dockerfile` | Imagen de producción con *healthcheck* |
-| Pipeline | `.github/workflows/ci.yml` | Lint → pruebas → build Docker → deploy a Pages |
+| Backend Node.js/Express | `src/app.js`, `src/server.js` | API REST de tareas con apagado ordenado |
+| Base de datos | `src/database.js` | SQLite (`node:sqlite`) en `data/tareas.sqlite` |
+| Monitoreo | `src/monitoring.js`, `src/logger.js` | `/health`, `/metrics`, logs JSON, alertas |
+| Frontend | `public/index.html` | Interfaz web; se publica en GitHub Pages |
+| Pruebas | `tests/` | Jest + Supertest (28 pruebas, cobertura > 98 %) |
+| Contenedor | `Dockerfile`, `docker-compose.yml` | Imagen con *healthcheck*; entorno local con visor de logs (Dozzle) |
+| Pipeline | `.github/workflows/ci.yml` | Lint → pruebas → build → ghcr.io + GitHub Pages |
+| Alertas | `.github/workflows/monitoreo.yml`, `scripts/monitor.js` | Issues automáticos y verificación de salud |
 
-## Requisitos (gratis)
-- Cuenta de **GitHub** (usa un repositorio **público**: GitHub Actions es gratuito).
-- **Git** y **Node.js 22.16 o posterior**. Opcional para probar el contenedor en tu PC: **Docker Desktop**.
+## Inicio rápido
 
-## Ejecutar en tu computadora
 ```bash
+git clone https://github.com/richard-dev-st/devops-itla-Hernandez.git
+cd devops-itla-Hernandez
 npm ci
-npm run lint      # reglas recomendadas de ESLint, igualdad estricta y preferencia por const
+npm run lint      # análisis estático
 npm test          # pruebas + cobertura
 npm start         # http://localhost:3000
 ```
-Endpoints: `GET /health`, `GET /metrics`, `GET/POST /api/tareas`, `PATCH /api/tareas/:id`, `DELETE /api/tareas/:id`.
 
-SQLite guarda las tareas en `data/tareas.sqlite`. Define la variable de entorno `DB_PATH` para usar otro archivo. Jest exige un mínimo global del **80 %** en ramas, funciones, líneas y sentencias de `src/`. CI ejecuta ESLint y Jest antes de construir la imagen.
+Con Docker (incluye el visor de logs en http://localhost:8080):
 
-Con Docker:
 ```bash
-docker build -t tareas-devops .
-docker run -p 3000:3000 -v tareas-data:/app/data tareas-devops
+docker compose up -d --build
 ```
 
-## Subirlo a GitHub y activar el pipeline
-1. Crea un repositorio **público** vacío en GitHub (sin README).
-2. En la carpeta de la plantilla:
-   ```bash
-   git init
-   git add .
-   git commit -m "Plantilla inicial"
-   git branch -M main
-   git remote add origin https://github.com/TU_USUARIO/TU_REPO.git
-   git push -u origin main
-   ```
-3. En GitHub: **Settings → Pages → Source: GitHub Actions**.
-4. Abre la pestaña **Actions**: verás el workflow *CI/CD* ejecutándose. Cuando termine, la URL de tu página aparece en el job *Despliegue a GitHub Pages*.
+## API
 
-## Práctica 3 — qué debes agregar
-- Al menos **2 pruebas nuevas** (por ejemplo: borrar tareas, validar títulos largos).
-- Una funcionalidad nueva pequeña con su prueba (ej. `DELETE /api/tareas/:id`).
-- Provocar a propósito una prueba fallida, mostrar que el pipeline se pone en **rojo**, corregirla y mostrarlo en **verde**.
-- Completar este README con la explicación de cada etapa del pipeline.
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/tareas` | Lista las tareas |
+| POST | `/api/tareas` | Crea una tarea. Cuerpo: `{ "titulo": "..." }` |
+| PATCH | `/api/tareas/:id` | Marca o desmarca una tarea como completada |
+| DELETE | `/api/tareas/:id` | Elimina una tarea |
+| GET | `/health` | Estado del servicio y de la base de datos (200 ok / 503 degradado) |
+| GET | `/metrics` | Métricas en JSON (`?formato=prometheus` para Prometheus) |
 
-## Proyecto Final — cómo extenderla
-- Monitoreo: usar `/metrics` y los logs JSON; definir al menos una **alerta** (ej. errores > 0).
-- Documentar: guía de instalación, manual de operaciones y lecciones aprendidas.
+## Etapas del pipeline (CI/CD)
 
-## Explicación de las etapas del Pipeline (CI/CD)
+1. **Checkout** (`actions/checkout@v4`): clona el código en un runner limpio de Ubuntu.
+2. **Node.js 22** (`actions/setup-node@v4`): la misma versión que usa la imagen.
+3. **Dependencias** (`npm ci`): instalación reproducible desde `package-lock.json`.
+4. **Análisis estático** (ESLint): sin errores ni advertencias.
+5. **Pruebas y cobertura** (Jest): pruebas unitarias y de integración con un mínimo del 80 %.
+6. **Imagen Docker** (`docker build`): empaqueta la app para producción.
+7. **Publicación en ghcr.io**: en cada push a `main`, con etiquetas `latest` y `sha-…`.
+8. **GitHub Pages**: publica la interfaz web.
+9. **Monitoreo y alertas** (`monitoreo.yml`): issue automático si el pipeline falla; verificación del contenedor si pasa.
 
-El pipeline de integración y despliegue continuo está automatizado mediante GitHub Actions (`.github/workflows/ci.yml`) y consta de las siguientes fases:
+## Monitoreo y alertas (resumen)
 
-1. **Checkout del Código (`actions/checkout@v4`):** Clona el repositorio en un entorno virtual limpio con Ubuntu proporcionado por los runners de GitHub para obtener la última versión del código fuente.
-2. **Configuración de Node.js (`actions/setup-node@v4`):** Instala y configura la versión de Node.js requerida (versión 22) para asegurar la compatibilidad con la aplicación Express.
-3. **Instalación de Dependencias (`npm ci`):** Descarga e instala todos los paquetes y módulos necesarios definidos en el archivo `package.json` (como Express, Supertest y Jest).
-4. **Análisis estático.** ESLint revisa el servidor y las pruebas.
-5. **Ejecución de Pruebas y Cobertura (`npm test`):** Ejecuta la suite de pruebas de integración utilizando Jest, validando el correcto funcionamiento de los endpoints de la API (`GET`, `POST`, `PATCH`, `DELETE`) y generando el reporte de cobertura de código.
-6. **Construcción de la Imagen Docker (`docker build`):** Empaqueta la aplicación en un contenedor optimizado para producción utilizando el `Dockerfile` del proyecto.
-7. **Publicación en GHCR.** Cada push a main publica la imagen Docker.
-8. **Despliegue Automático a GitHub Pages:** Publica de forma estática la interfaz web de la aplicación (`public/index.html`) para que esté accesible de manera pública y gratuita en la web.
+- **Logs centralizados:** cada solicitud genera una línea JSON con `ts`, `nivel`, `idSolicitud`, método, ruta, estado y duración. Se ven con `docker logs`, en Dozzle o como artefacto del workflow de monitoreo.
+- **Métricas:** solicitudes, errores 5xx y 4xx, conteo por ruta y por clase de estado, latencia promedio / p95 / máxima, memoria, tareas y alertas activas.
+- **Alertas de la app:** `errores-5xx` (errores del servidor en el último minuto) y `latencia-alta` (p95 sobre el umbral). Se registran al dispararse y al resolverse, con webhook opcional a Discord o Slack.
+- **Alertas del pipeline:** issues `alerta-pipeline` y `alerta-monitoreo`.
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [Guía de instalación](docs/INSTALACION.md) | Requisitos, instalación local y con Docker, variables, configuración de GitHub |
+| [Diseño del pipeline](docs/PIPELINE.md) | Etapas, decisiones de diseño, monitoreo y alertas |
+| [Manual de operaciones](docs/OPERACIONES.md) | Operación diaria, qué hacer con cada alerta, rollback |
+| [Lecciones aprendidas](docs/LECCIONES.md) | Problemas reales del proyecto y qué aprendimos |
+| [Guion de presentación](docs/PRESENTACION.md) | Reparto de la exposición, demo y preguntas probables |
+| [Informe final (PDF)](docs/entrega/Informe_Final_Pipeline_DevOps.pdf) | Documento de entrega del proyecto |
+| [Presentación (PPTX)](docs/entrega/Presentacion_Pipeline_DevOps.pptx) | Diapositivas de la exposición |
+
+## Evidencias
+
+La carpeta `Imagenes con resultados/` contiene capturas del pipeline en rojo provocado a propósito y luego en verde.

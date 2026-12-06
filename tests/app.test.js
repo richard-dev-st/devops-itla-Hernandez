@@ -96,7 +96,8 @@ test('el servidor inicia con DB_PATH y sirve la API', async () => {
   try {
     process.env = { ...originalEnv, PORT: '0', DB_PATH: dbPath, NODE_ENV: 'development' };
     server = require('../src/server');
-    await request(server).get('/health').expect(200, { estado: 'ok' });
+    const salud = await request(server).get('/health').expect(200);
+    expect(salud.body.estado).toBe('ok');
     await request(server).get('/api/tareas').expect(200, []);
   } finally {
     if (server?.listening) {

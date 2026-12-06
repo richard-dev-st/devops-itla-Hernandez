@@ -1,35 +1,34 @@
 const express = require('express');
 const path = require('path');
 const { openTaskStore } = require('./database');
+const { crearLogger } = require('./logger');
+const { crearMonitoreo } = require('./monitoring');
 
-function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'tareas.sqlite') } = {}) {
+function createApp({
+  dbPath = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'tareas.sqlite'),
+  logger = crearLogger(),
+  monitoreo: opcionesMonitoreo = {}
+} = {}) {
   const app = express();
   const tareas = openTaskStore(dbPath);
   app.locals.closeDatabase = tareas.close;
+  app.locals.logger = logger;
+
+  const monitoreo = crearMonitoreo({
+    logger,
+    verificarBaseDeDatos: tareas.ping,
+    contarTareas: tareas.count,
+    ...opcionesMonitoreo
+  });
+  app.locals.monitoreo = monitoreo;
+
+  // Monitoreo primero: mide y registra todas las solicitudes (logs JSON con x-request-id).
+  app.use(monitoreo.middleware);
   app.use(express.json());
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
-  const metricas = { solicitudes: 0, errores: 0, inicio: Date.now() };
-
-  // Registro (log) simple de cada solicitud: base para el monitoreo.
-  app.use((req, res, next) => {
-    metricas.solicitudes++;
-    const t0 = Date.now();
-    res.on('finish', () => {
-      if (res.statusCode >= 500) metricas.errores++;
-      if (process.env.NODE_ENV !== 'test') console.log(JSON.stringify({ nivel: 'info', metodo: req.method, ruta: req.path, estado: res.statusCode, ms: Date.now() - t0 }));
-    });
-    next();
-  });
-
-  app.get('/health', (req, res) => res.json({ estado: 'ok' }));
-
-  app.get('/metrics', (req, res) => res.json({
-    solicitudes: metricas.solicitudes,
-    errores: metricas.errores,
-    tareas: tareas.count(),
-    segundosActivo: Math.round((Date.now() - metricas.inicio) / 1000)
-  }));
+  // /health (200 ok / 503 degradado) y /metrics (JSON o ?formato=prometheus)
+  monitoreo.rutas(app);
 
   app.get('/api/tareas', (req, res) => res.json(tareas.list()));
 
@@ -50,6 +49,10 @@ function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '..', 
     if (!tarea) return res.status(404).json({ error: 'Tarea no encontrada' });
     res.json({ mensaje: 'Tarea eliminada', tarea });
   });
+
+  // Rutas inexistentes en JSON y, al final, el manejador de excepciones no controladas.
+  app.use((req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
+  app.use(monitoreo.manejadorErrores);
 
   return app;
 }

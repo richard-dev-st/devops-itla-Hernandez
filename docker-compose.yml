@@ -1,0 +1,29 @@
+# Entorno local: la app y Dozzle para ver los logs JSON centralizados en el navegador.
+services:
+  app:
+    build: .
+    container_name: tareas-app
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: info
+      ALERTA_ERRORES_5XX: 1
+      ALERTA_LATENCIA_MS: 1000
+      # ALERTA_WEBHOOK_URL: https://discord.com/api/webhooks/...   # opcional
+    volumes:
+      - tareas-data:/app/data
+    restart: unless-stopped
+
+  logs:
+    image: amir20/dozzle:latest
+    container_name: tareas-logs
+    ports:
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - app
+
+volumes:
+  tareas-data:

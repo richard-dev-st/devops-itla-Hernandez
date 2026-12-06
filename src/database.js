@@ -25,6 +25,7 @@ function openTaskStore(filename) {
     'UPDATE tareas SET completada = 1 - completada WHERE id = ? RETURNING id, titulo, completada'
   );
   const remove = db.prepare('DELETE FROM tareas WHERE id = ? RETURNING id, titulo, completada');
+  const ping = db.prepare('SELECT 1 AS ok');
 
   return {
     list: () => list.all().map(toTask),
@@ -38,6 +39,7 @@ function openTaskStore(filename) {
       const row = remove.get(id);
       return row && toTask(row);
     },
+    ping: () => ping.get().ok === 1,
     close: () => db.close()
   };
 }
